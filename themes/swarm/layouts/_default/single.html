@@ -1,11 +1,17 @@
 {{ define "main" }}
 <article class="article">
   <header class="article-head">
+    {{ $isPost := eq .Section "posts" }}
+    {{ if $isPost }}
+      {{ with site.GetPage "/posts" }}<a class="article-back" href="{{ .RelPermalink }}">← 全部文章</a>{{ end }}
+    {{ end }}
+    {{ if and $isPost (not .Params.hidemeta) }}
     <div class="article-meta" data-build="text">
-      <time datetime="{{ .Date.Format "2006-01-02" }}">{{ .Date.Format "2006-01-02" }}</time>
+      {{ if not .Date.IsZero }}<time datetime="{{ .Date.Format "2006-01-02" }}">{{ .Date.Format "2006-01-02" }}</time>{{ end }}
       {{ with .Params.categories }}<span>{{ delimit . " / " }}</span>{{ end }}
       <span>{{ .ReadingTime }} 分钟</span>
     </div>
+    {{ end }}
     <h1 class="article-title" data-build="title">{{ .Title }}</h1>
     {{ with .Params.tags }}
       <div class="article-tags" data-build="text">
@@ -20,7 +26,7 @@
 
   {{ $prev := .PrevInSection }}
   {{ $next := .NextInSection }}
-  {{ if or $prev $next }}
+  {{ if and $isPost (or $prev $next) }}
   <nav class="article-nav" data-build="card">
     {{ with $prev }}
       <a href="{{ .RelPermalink }}">

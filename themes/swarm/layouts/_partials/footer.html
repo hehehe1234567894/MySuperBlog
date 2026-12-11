@@ -1,12 +1,11 @@
 <footer class="site-footer">
   <div class="footer-inner">
-    <p class="footer-line">
-      {{ with site.Params.author }}© {{ now.Year }} {{ . }} · {{ end }}
-      <a href="{{ site.Home.RelPermalink }}">{{ site.Title }}</a>
-    </p>
-    <p class="footer-sub">
-      Powered by <a href="https://gohugo.io" rel="noopener" target="_blank">Hugo</a>
-      · 主题 <a href="https://github.com/MIEOEMI" rel="noopener" target="_blank">swarm</a>
-    </p>
+    <p class="footer-line">© {{ now.Year }} {{ site.Params.author | default site.Title }}</p>
+    <div class="footer-sub">
+      {{ with site.GetPage "/about" }}<a href="{{ .RelPermalink }}">关于</a>{{ end }}
+      {{ with site.Home.OutputFormats.Get "RSS" }}<a href="{{ .RelPermalink }}">RSS</a>{{ end }}
+      {{ if .IsHome }}<a href="?debug#hero">群集光标演示</a>{{ end }}
+      <a href="https://gohugo.io" rel="noopener">Hugo</a>
+    </div>
   </div>
 </footer>

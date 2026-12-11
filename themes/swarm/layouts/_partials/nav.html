@@ -1,15 +1,18 @@
+{{ $current := . }}
 <header class="site-nav" id="siteNav">
-  <a class="brand" href="{{ site.Home.RelPermalink }}">
-    <span class="brand-mark" aria-hidden="true"></span>
-    <span class="brand-text">{{ site.Title }}</span>
-  </a>
-  <nav class="nav-links" aria-label="主导航">
-    <a href="{{ site.Home.RelPermalink }}">首页</a>
-    {{ with site.GetPage "/posts" }}<a href="{{ .RelPermalink }}">文章</a>{{ end }}
-    {{ with site.GetPage "/series" }}<a href="{{ .RelPermalink }}">合集</a>{{ end }}
-    {{ with site.GetPage "/tags" }}<a href="{{ .RelPermalink }}">标签</a>{{ end }}
-  </nav>
-  <button class="nav-toggle" id="navToggle" aria-label="切换导航" aria-expanded="false">
-    <span></span><span></span><span></span>
-  </button>
+  <div class="nav-inner">
+    <a class="brand" href="{{ site.Home.RelPermalink }}">
+      <img src="{{ "favicon-32x32.png" | relURL }}" width="25" height="25" alt="">
+      <span>{{ site.Title }}</span>
+    </a>
+    <nav class="nav-links" aria-label="主导航">
+      <a href="{{ site.Home.RelPermalink }}"{{ if .IsHome }} aria-current="page"{{ end }}>首页</a>
+      {{ range slice (dict "path" "/posts" "label" "文章") (dict "path" "/series" "label" "合集") (dict "path" "/tags" "label" "标签") (dict "path" "/archives" "label" "归档") }}
+        {{ $label := .label }}
+        {{ with site.GetPage .path }}
+          <a href="{{ .RelPermalink }}"{{ if eq $current.RelPermalink .RelPermalink }} aria-current="page"{{ else if .IsAncestor $current }} class="nav-active"{{ end }}>{{ $label }}</a>
+        {{ end }}
+      {{ end }}
+    </nav>
+  </div>
 </header>

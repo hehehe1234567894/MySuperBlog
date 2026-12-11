@@ -4,7 +4,7 @@
   <div class="list-items">
     {{ range .Data.Terms.Alphabetical }}
       <a class="list-item" data-build="card" href="{{ .Page.RelPermalink }}">
-        <time>{{ .Count }} 篇</time>
+        <span class="list-count">{{ .Count }} 篇</span>
         <span class="t">{{ .Page.Title }}</span>
       </a>
     {{ end }}

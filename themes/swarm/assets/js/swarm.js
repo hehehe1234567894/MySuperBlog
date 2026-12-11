@@ -71,13 +71,15 @@
   const hudHint = $('hudHint');
   if (!stage || !canvas) return;
 
-  const ctx = canvas.getContext('2d');
   /* URL 开关统一用 URLSearchParams：?utm=fastlane / ?ref=skipped 不该误触发 */
   const qs = new URLSearchParams(location.search);
   const hasFlag = (k) => qs.has(k);
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     && !hasFlag('forceanim');
   const debug = hasFlag('debug');
+  if (!debug && !hasFlag('forceanim')) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
   /* 左下角控制条是调试/演示用的：正式站默认隐藏，仅 ?debug 时开放 */
   const hud = $('swarmHud');
   if (hud) hud.hidden = !debug;
