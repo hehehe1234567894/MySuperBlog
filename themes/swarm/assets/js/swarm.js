@@ -17,30 +17,30 @@
 
   /* ---------------------------------------------------------------- 配置 */
   const CFG = {
-    agentsDesktop: 20,
-    agentsMobile: 10,
+    agentsDesktop: 18,
+    agentsMobile: 9,
     mobileWidth: 720,
-    maxBuilders: 9,          // 同时建造的光标上限
-    preload: 40,             // 只建真正进入视口的 —— 滚到哪建到哪
-    travelSec: 0.75,         // 光标飞到目标的时长（秒）
-    clickSec: 0.28,          // 到位后先「咔哒」一下，再开始打字（秒）
+    maxBuilders: 12,         // 同时建造的光标上限（提速后一次多建几个，首屏更快填满）
+    preload: 90,             // 视口上下各多建一屏，滚动前就能看到更多卡片
+    travelSec: 0.50,         // 光标飞到目标的时长（秒）
+    clickSec: 0.18,          // 到位后先「咔哒」一下，再开始打字（秒）
     buildSec: {              // 非打字元素的揭示时长（秒）
-      title: 2.00,
-      text: 1.60,
-      box: 1.30,
-      card: 1.80,
-      article: 1.60         // 长文正文（逐字时长按字数算，此项仅作兜底）
+      title: 1.30,
+      text: 1.05,
+      box: 0.90,
+      card: 1.25,
+      article: 1.20         // 长文正文（逐字时长按字数算，此项仅作兜底）
     },
     /* 打字元素按字数算时长，避免长标题「唰」一下就打完 */
-    typeSecPerChar: 0.055,   // 每个字的间隔（秒）
-    typeMinSec: 1.20,        // 短文本至少打这么久
-    typeMaxSec: 8.00,        // 长文本（含摘要）最多打这么久
-    finishDelaySec: 1.80,    // 全部元素建完后多久收尾
-    watchdogSec: 90,         // 可用性兜底：停留过久时补全内容，避免下方永久空白
-    accent: '#0D99FF',
-    colors: [
-      '#F24E1E', '#A259FF', '#1ABCFE', '#0ACF83', '#FF7262', '#FFC700',
-      '#9747FF', '#E8467C', '#14AE5C', '#0D99FF', '#FF8A00', '#00B5CE'
+    typeSecPerChar: 0.035,   // 每个字的间隔（秒）
+    typeMinSec: 0.80,        // 短文本至少打这么久
+    typeMaxSec: 5.00,        // 长文本（含摘要）最多打这么久
+    finishDelaySec: 1.10,    // 全部元素建完后多久收尾
+    watchdogSec: 30,         // 可用性兜底：停留过久时补全内容，避免下方永久空白
+    accent: '#81d1ff',       // 与站点主题浅蓝强调色一致
+    colors: [                // 冷色系为主、少量暖色点缀，整体更统一
+      '#81d1ff', '#a78bfa', '#5eead4', '#f0abfc', '#7dd3fc', '#34d399',
+      '#fbbf24', '#f472b6', '#60a5fa', '#22d3ee', '#c4b5fd', '#4ade80'
     ],
     names: [
       'Ada', 'Linus', 'Grace', 'Alan', 'Margaret', 'Ken', 'Barbara', 'Dennis',
@@ -77,12 +77,17 @@
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     && !hasFlag('forceanim');
   const debug = hasFlag('debug');
-  if (!debug && !hasFlag('forceanim')) return;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  /* 左下角控制条是调试/演示用的：正式站默认隐藏，仅 ?debug 时开放 */
+  /* 控制条分级：默认访客只给一个克制的「跳过」，?debug 才显示 agents/layers/重播。
+     顶部另有一条细进度线指示整体进度。 */
   const hud = $('swarmHud');
-  if (hud) hud.hidden = !debug;
+  const minimalHud = !!hud && !debug;
+  if (hud) {
+    hud.hidden = !debug;
+    if (minimalHud) hud.classList.add('minimal');
+  }
+  const progressFill = $('swarmProgressFill');
 
   /* 节奏：默认已放慢。?speed=0.6 表示 0.6 倍速（更慢）、?speed=2 更快，
      可直接在预览地址上试，不必改代码。?fast 是给自动化用的 1/12 快进。 */
@@ -104,6 +109,7 @@
   let targets = [];        // 需要被建造的真实元素
   let cursors = [];        // 所有光标
   let ripples = [];        // 点击涟漪
+  let sparks = [];         // 建成时迸出的粒子火花
   let phase = 'idle';      // idle | running | finishing | done
   let builtCount = 0;
   let elapsed = 0;         // 运行秒数
@@ -222,6 +228,7 @@
       const done = t.progress >= 1;
       if (t.caret) t.caret.style.display = (!done && t.progress > 0) ? 'inline-block' : 'none';
       if (done) {
+        if (!t.done) sparkle(t);
         t.doneAt = elapsed;
         el.classList.add('is-built');
         /* 完成后释放锁死的内联尺寸，别挡住响应式布局（QA #7） */
@@ -234,6 +241,7 @@
     }
 
     if (t.progress >= 1) {
+      if (!t.done) sparkle(t);
       t.doneAt = elapsed;
       el.style.opacity = '1';
       el.style.clipPath = 'none';
@@ -292,11 +300,31 @@
     for (const t of targets) {
       t.progress = 0;
       t.done = false;
+      t.sparked = false;
       t.builder = null;
       t.el.classList.remove('is-built');
       setProgress(t, 0);
     }
     builtCount = 0;
+  }
+
+  /* 元素建成瞬间的粒子礼花：沿顶边向上迸射，短促、低亮度，不喧宾夺主 */
+  function sparkle(t) {
+    if (t.sparked) return;
+    t.sparked = true;
+    const n = isMobile() ? 5 : 9;
+    const cx = t.x + t.w / 2;
+    const cy = t.y - scrollTop();
+    for (let i = 0; i < n; i++) {
+      sparks.push({
+        x: cx + rand(-t.w * 0.3, t.w * 0.3),
+        y: cy + rand(-4, 6),
+        vx: rand(-38, 38), vy: rand(-70, -18),
+        r: rand(1, 2.2), a: rand(0.35, 0.8),
+        life: 0, max: rand(0.45, 0.9),
+        color: CFG.colors[Math.floor(rand(0, CFG.colors.length))]
+      });
+    }
   }
 
   function completeAll() {
@@ -398,7 +426,7 @@
 
     pushTrail() {
       this.trail.push({ x: this.x, y: this.y });
-      if (this.trail.length > 10) this.trail.shift();
+      if (this.trail.length > 16) this.trail.shift();
     }
 
     assign(t) {
@@ -558,11 +586,15 @@
         c.font = '600 10px ui-sans-serif, -apple-system, "PingFang SC", system-ui, sans-serif';
         const tw = c.measureText(this.name).width;
         const bw = tw + 10, bh = 16, bx = this.x + 14, by = this.y + 12;
-        c.globalAlpha = 0.82;
-        c.fillStyle = this.color;
+        c.globalAlpha = 0.94;
+        c.fillStyle = 'rgba(11,16,24,.92)';
         roundedRectPath(c, bx, by, bw, bh, 4); c.fill();
+        c.strokeStyle = this.color;
+        c.globalAlpha = 0.7;
+        c.lineWidth = 1;
+        roundedRectPath(c, bx, by, bw, bh, 4); c.stroke();
         c.globalAlpha = 1;
-        c.fillStyle = '#fff';
+        c.fillStyle = this.color;
         c.fillText(this.name, bx + 5, by + 11.5);
         c.restore();
       }
@@ -573,14 +605,16 @@
       if (this.trail.length > 2) {
         c.save();
         for (let i = 1; i < this.trail.length; i++) {
-          c.globalAlpha = (i / this.trail.length) * 0.22;
+          c.globalAlpha = (i / this.trail.length) * 0.30;
           c.strokeStyle = this.color;
-          c.lineWidth = 1.3;
+          c.shadowColor = this.color; c.shadowBlur = 6;
+          c.lineWidth = 1.6;
           c.beginPath();
           c.moveTo(this.trail[i - 1].x, this.trail[i - 1].y);
           c.lineTo(this.trail[i].x, this.trail[i].y);
           c.stroke();
         }
+        c.shadowBlur = 0;
         c.restore();
       }
       this.drawCursor(c);
@@ -591,6 +625,10 @@
   function updateHud() {
     if (hudAgents) hudAgents.textContent = String(cursors.length);
     if (hudLayers) hudLayers.textContent = `${builtCount}/${targets.length}`;
+    if (progressFill) {
+      const pct = targets.length ? (100 * builtCount / targets.length) : 100;
+      progressFill.style.width = pct.toFixed(1) + '%';
+    }
   }
 
   /* ------------------------------------------------------------ 任务分配 */
@@ -624,20 +662,24 @@
       if (t.type === 'article') {
         if (!done && t.caretY != null) {
           ctx.save();
-          ctx.globalAlpha = 0.45;
-          ctx.strokeStyle = CFG.accent;
-          ctx.lineWidth = 1.5;
           const ly = t.caretY - sy + 12;
+          const g = ctx.createLinearGradient(x, ly, x + w * 0.45, ly);
+          g.addColorStop(0, CFG.accent);
+          g.addColorStop(1, 'rgba(129,209,255,0)');
+          ctx.strokeStyle = g;
+          ctx.lineWidth = 2;
+          ctx.shadowColor = CFG.accent; ctx.shadowBlur = 8;
           ctx.beginPath();
           ctx.moveTo(x, ly);
-          ctx.lineTo(x + w * 0.35, ly);
+          ctx.lineTo(x + w * 0.45, ly);
           ctx.stroke();
           ctx.restore();
         }
         continue;
       }
-      /* 建完的框短暂保留后消失，只留真实元素，不再留一圈灰线 */
-      if (done && elapsed - (t.doneAt || 0) > 0.6) continue;
+      /* 建成瞬间的扩散脉冲：柔和外扩 + 淡出，然后只留真实元素 */
+      const sinceDone = elapsed - (t.doneAt || 0);
+      if (done && sinceDone > 0.55) continue;
 
       ctx.save();
       /* 打字元素仍然画完整方框（光标绕框走），但不填蓝色底板，免得盖住正在敲出来的字 */
@@ -650,13 +692,41 @@
         ctx.globalAlpha = 1;
       }
 
-      /* 描边：未完成时亮蓝带发光，完成后淡灰稳定线 */
-      ctx.strokeStyle = done ? 'rgba(148,163,184,.28)' : CFG.accent;
-      ctx.lineWidth = done ? 1 : 2.2;
-      if (!done) { ctx.shadowColor = CFG.accent; ctx.shadowBlur = 8; }
-      partialRect(ctx, x, y, w, h, done ? 1 : p);
+      if (done) {
+        /* 完成脉冲：从元素边缘向外扩一圈浅蓝光，0.55s 内淡出 */
+        const k = clamp(sinceDone / 0.55, 0, 1);
+        ctx.globalAlpha = (1 - k) * 0.55;
+        ctx.strokeStyle = CFG.accent;
+        ctx.lineWidth = 2.4;
+        ctx.shadowColor = CFG.accent; ctx.shadowBlur = 14;
+        roundedRectPath(ctx, x - 8 * k, y - 8 * k, w + 16 * k, h + 16 * k, 10);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.restore();
+        continue;
+      }
+
+      /* 描边：冷色渐变（浅蓝→紫→青）+ 柔和发光，比纯蓝更有质感 */
+      const grad = ctx.createLinearGradient(x, y, x + w, y + h);
+      grad.addColorStop(0, CFG.accent);
+      grad.addColorStop(0.55, '#a78bfa');
+      grad.addColorStop(1, '#5eead4');
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 2.4;
+      ctx.shadowColor = CFG.accent; ctx.shadowBlur = 12;
+      partialRect(ctx, x, y, w, h, p);
       ctx.stroke();
       ctx.shadowBlur = 0;
+
+      /* 建造中的扫描光带：随进度横向扫过，像激光在描 */
+      if (!t.isTypewriter) {
+        const sx = x + w * p;
+        const sg = ctx.createLinearGradient(sx - 22, 0, sx + 4, 0);
+        sg.addColorStop(0, 'rgba(129,209,255,0)');
+        sg.addColorStop(1, 'rgba(129,209,255,.18)');
+        ctx.fillStyle = sg;
+        ctx.fillRect(sx - 22, y, 26, h);
+      }
 
       /* 四角选择标记 + 尺寸标注 */
       if (!done && !isMobile()) {
@@ -673,9 +743,9 @@
         const label = `${Math.round(w)} × ${Math.round(h)}`;
         ctx.font = '600 10px ui-monospace, SFMono-Regular, monospace';
         const lw = ctx.measureText(label).width + 12;
-        ctx.fillStyle = 'rgba(13,153,255,.14)';
+        ctx.fillStyle = 'rgba(129,209,255,.13)';
         roundedRectPath(ctx, x - 1, y - 20, lw, 16, 3); ctx.fill();
-        ctx.strokeStyle = 'rgba(13,153,255,.45)'; ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(129,209,255,.45)'; ctx.lineWidth = 1;
         roundedRectPath(ctx, x - 1, y - 20, lw, 16, 3); ctx.stroke();
         ctx.fillStyle = CFG.accent;
         ctx.textBaseline = 'top';
@@ -755,6 +825,26 @@
       ctx.restore();
     }
 
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const sp = sparks[i];
+      sp.life += dt;
+      if (sp.life >= sp.max) { sparks.splice(i, 1); continue; }
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.vy += 70 * dt;
+      sp.vx *= 0.98;
+      const k = sp.life / sp.max;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = sp.a * (1 - k) * (1 - k);
+      ctx.fillStyle = sp.color;
+      ctx.shadowColor = sp.color; ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, sp.r * (1 - 0.5 * k), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     for (const c of cursors) {
       c.update(dt, gathering);
       c.draw(ctx);
@@ -799,6 +889,19 @@
       c.state = 'roam';
       c.task = null;
     }
+    const cxW = W * 0.5, cyW = H * 0.46;
+    const burstN = isMobile() ? 8 : 16;
+    for (let i = 0; i < burstN; i++) {
+      const a = (i / burstN) * Math.PI * 2;
+      const sp = rand(40, 95);
+      sparks.push({
+        x: cxW, y: cyW,
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 10,
+        r: rand(1.2, 2.6), a: 0.85,
+        life: 0, max: rand(0.7, 1.2),
+        color: CFG.colors[i % CFG.colors.length]
+      });
+    }
     stage.classList.add('is-fading');
     clearTimeout(finishTimer);
     finishTimer = setTimeout(() => {
@@ -806,6 +909,7 @@
       if (phase !== 'finishing') return;
       document.body.classList.remove('swarm-running');
       phase = 'done';
+      if (minimalHud && hud) hud.hidden = true;
       stopLoop();
       updateHud();
     }, 700);
@@ -838,7 +942,9 @@
     clickCount = 0;
     lastFrame = 0;
     ripples = [];
+    sparks = [];
     stage.classList.remove('is-fading');
+    if (hud) hud.hidden = !debug;
     document.body.classList.remove('swarm-done', 'swarm-running');
     resize();
     measure();
@@ -870,6 +976,7 @@
     }
 
     document.body.classList.add('swarm-running');
+    if (hud) hud.hidden = false;
     const n = isMobile() ? CFG.agentsMobile : CFG.agentsDesktop;
     cursors = Array.from({ length: n }, (_, i) => new Cursor(i));
     resetTargets();

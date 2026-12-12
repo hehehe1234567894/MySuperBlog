@@ -4,7 +4,7 @@
     <div class="footer-sub">
       {{ with site.GetPage "/about" }}<a href="{{ .RelPermalink }}">关于</a>{{ end }}
       {{ with site.Home.OutputFormats.Get "RSS" }}<a href="{{ .RelPermalink }}">RSS</a>{{ end }}
-      {{ if .IsHome }}<a href="?debug#hero">群集光标演示</a>{{ end }}
+      {{ if .IsHome }}<a href="?debug">动画面板</a>{{ end }}
       <a href="https://gohugo.io" rel="noopener">Hugo</a>
     </div>
   </div>
